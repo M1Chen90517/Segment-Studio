@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segment Studio · 七段数码管</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f1ea;color:#202d2a;font:15px/1.55 "Microsoft YaHei",sans-serif}main{width:min(1010px,94%);margin:26px auto}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:2px solid;padding-bottom:14px;margin-bottom:24px}h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.5px}h2{font-size:18px}small,.tag{font:600 12px/1.55 Consolas,monospace;letter-spacing:1px}
+.tag{color:#55736c}button,select,input{font:inherit;color:inherit;background:#fffefa;border:1px solid #cecec1;border-radius:7px;min-height:42px;padding:6px 13px;cursor:pointer}button:hover,select:hover{border-color:#127055}button[aria-pressed=true],.primary{color:white;background:#126149;border-color:#126149}
+section{display:grid;grid-template-columns:40% 1fr;gap:20px}article,aside,footer{padding:24px;background:#fffefa;border-radius:16px;border:1px solid #dddcd2}
+aside{background:#152723 radial-gradient(#ffffff13 1px,transparent 1px) 0 0/16px 16px;color:#ecf3ef;text-align:center}
+aside small{color:#9bc2b1}svg{display:block;width:210px;max-width:100%;margin:12px auto}
+svg>g{cursor:pointer;fill:#31443f}g[aria-pressed=true]{fill:#ff7147;filter:drop-shadow(0 0 5px #ff553344)}svg>g:hover,svg>g:focus-visible{stroke:#fff;outline:none}svg text{fill:#cad8ce;font:16px monospace}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:14px}nav button{color:#202d2a;font:bold 18px monospace}nav button[aria-pressed=true]{color:#192720;background:#ff966f}
+label{display:grid;gap:6px;flex:1;font-size:14px}select{width:100%}
+output{font:bold 62px/1.3 Consolas,monospace;letter-spacing:-3px;color:#126149}
+#bits{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0 12px}#bits button{font:bold 21px monospace;padding:9px 0;display:grid;gap:5px}#bits small{letter-spacing:0;font-size:11px}
+.val{margin:22px 0 6px}.val button{min-height:35px;font-size:13px}#explain{min-height:54px;color:#50605a}
+form{border-top:1px solid #ddded4;padding-top:15px;margin-top:10px}form .row{justify-content:flex-start;margin-top:10px}input{width:94px;font:18px monospace;cursor:text}#feedback{margin-top:8px;color:#96512c}
+footer{margin-top:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#29504a;font:15px/1.55 Consolas,monospace;margin:10px 0 0}
+@media(max-width:730px){section{grid-template-columns:1fr;gap:12px}main{margin:14px auto}header{margin-bottom:12px}aside,article,footer{padding:15px}svg{width:146px}output{font-size:46px}button,select{padding:6px 9px}h1{font-size:21px}nav{grid-template-columns:repeat(5,1fr)}.val{margin-top:14px}#bits small{font-size:10px}}
+</style>
+<main>
+<header><h1>七段数码管实验室</h1><span class="tag">SEGMENT STUDIO &nbsp; / &nbsp; 8051</span></header>
+<section>
+<aside><div class="row"><small>DISPLAY · 01</small><b id="glyph"></b></div>
+<svg viewBox="0 0 216 268" aria-label="点按各段切换亮灭" id="screen"></svg>
+<p>点按笔段或小数点，试着拼出数字</p><nav id="presets" aria-label="数字预设"></nav></aside>
+<article>
+<div class="row"><label>数码管类型<select id="pol"><option>共阴极 · 高电平亮</option><option>共阳极 · 低电平亮</option></select></label>
+<label>引脚顺序<select id="order"><option>P0.0 接 a</option><option>P0.7 接 a</option></select></label></div>
+<div class="row val"><div><small class="tag">P0 / HEX</small><br><output id="hex"></output></div>
+<div><button id="clear">全灭</button> <button id="all">全亮</button></div></div>
+<div class="row"><b>端口电平</b><small>高位 → 低位</small></div><div id="bits"></div>
+<p id="explain" aria-live="polite"></p>
+<form><div class="row"><h2>段码小测</h2><button type="button" id="next">换一题 ↻</button></div>
+<p id="task"></p><div class="row"><input aria-label="十六进制答案" id="answer" maxlength="4" placeholder="0x__" autocomplete="off"><button class="primary">核对</button><button id="show" type="button">看演示</button></div>
+<p id="feedback" role="status"></p></form>
+</article>
+</section>
+<footer><div class="row"><h2>Keil C51 · 0–9 段码表</h2><button id="download">下载段码表 ↓</button></div>
+<p>按当前接线生成，表内小数点均熄灭。</p><pre id="code"></pre></footer>
+</main>
+<script src="segment.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const {labels,digits,convert,hex,source} = Segment;
+let mask = digits[3], question = 5;
+const mapping = () => [!!$('pol').selectedIndex, !!$('order').selectedIndex];
+const coords = [[96,22,0],[154,78,90],[154,190,90],[96,246,0],[38,190,90],[38,78,90],[96,134,0],[189,246,0]];
+const tags = [[96,58],[179,82],[179,194],[96,226],[13,194],[13,82],[96,111],[190,219]];
+$('screen').innerHTML = labels.map((s,i)=>{
+  const [x,y,r]=coords[i];
+  return '<g role="button" tabindex="0" aria-label="切换 '+s+'"><g transform="translate('+x+' '+y+') rotate('+r+')">'+
+    (i===7?'<circle r="12"/>':'<path d="M-53 0 -41 -12 H41 L53 0 41 12 H-41Z"/>')+
+    '</g><text text-anchor="middle" x="'+tags[i][0]+'" y="'+tags[i][1]+'">'+s+'</text></g>';
+}).join('');
+const segments = [...document.querySelectorAll('svg > g')];
+segments.forEach((g,i)=>{
+  g.onclick=()=>{mask^=1<<i;render()};
+  g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();g.onclick()}};
+});
+const buttons=(id,n,onClick)=>Array.from({length:n},(_,i)=>{
+  const b=document.createElement('button');b.textContent=i;b.onclick=()=>onClick(i);$(id).append(b);return b;
+});
+const pads=buttons('presets',10,i=>{mask=digits[i];render()});
+const bits=buttons('bits',8,i=>{mask^=1<<(mapping()[1]?i:7-i);render()});
+function render(){
+  const [a,r]=mapping(), v=convert(mask,a,r), n=digits.indexOf(mask&127);
+  $('glyph').textContent=(n<0?'自定义':'数字 '+n)+(mask&128?' + 小数点':'');
+  $('hex').textContent=hex(v);
+  segments.forEach((g,i)=>g.setAttribute('aria-pressed',!!(mask&(1<<i))));
+  pads.forEach((b,i)=>b.setAttribute('aria-pressed',digits[i]===mask));
+  bits.forEach((b,i)=>{
+    const val=(v>>(7-i))&1;
+    b.innerHTML='<small>P0.'+(7-i)+'</small>'+val+'<small>'+labels[r?i:7-i]+'</small>';
+    b.setAttribute('aria-pressed',!!val);
+  });
+  const on=labels.filter((_,i)=>mask&(1<<i));
+  $('explain').textContent=(a?'低电平 0':'高电平 1')+' 点亮。亮段为 '+(on.join('、')||'无')+'。端口值为 '+v.toString(2).padStart(8,'0')+'₂。';
+  $('code').textContent=source(a,r);
+  $('task').textContent='按当前接线，显示 '+question+' 且小数点熄灭，P0 应写多少？';
+}
+function resetQuiz(){$('feedback').textContent='';$('answer').value='';render()}
+$('pol').onchange=$('order').onchange=resetQuiz;
+$('next').onclick=()=>{question=(question+1+Math.floor(Math.random()*9))%10;resetQuiz()};
+$('clear').onclick=()=>{mask=0;render()};
+$('all').onclick=()=>{mask=255;render()};
+$('show').onclick=()=>{mask=digits[question];render();$('feedback').textContent='看上方亮段和端口，答案为 '+$('hex').textContent};
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  const raw=$('answer').value.trim(), target=convert(digits[question],...mapping());
+  $('feedback').textContent=!/^(0x)?[0-9a-f]{1,2}$/i.test(raw)?'填一到两位十六进制数，可带 0x。':
+    parseInt(raw,16)===target?'答对了！试试切换接线。':'再算一次，注意小数点的熄灭电平。';
+};
+$('download').onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([$('code').textContent],{type:'text/plain'}));
+  link.download='segments.h';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+resetQuiz();
+</script></html>
