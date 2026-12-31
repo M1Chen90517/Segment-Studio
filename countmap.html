@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同一轮倒计时，两种段码写法 · 8051 / P0 · 9 → 0</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0d202b;color:#eef4ef;margin:0 auto;padding:26px 5%;max-width:1080px;font:16px/1.65 "Microsoft YaHei",system-ui,sans-serif}
+nav,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav{justify-content:space-between;border-bottom:1px solid #445562;padding-bottom:14px}
+a,output,.mint{color:#7aecd1}
+nav,output,table,code{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.3;margin:26px 0 8px}
+p{color:#bfd0d8;margin:6px 0 16px}
+button,input,select,textarea{color:inherit;background:#193341;border:1px solid #537182;border-radius:5px;padding:7px 12px;font:inherit}
+button,select{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#7aecd1;color:#091927}
+:focus-visible{outline:3px solid #ffc470}
+section{background:#081820;border-block:1px solid #47626d;padding:16px;margin:20px 0}
+output{display:block;font-size:18px;overflow-wrap:anywhere}
+.amber,[role=alert]{color:#ffbc75}
+svg{width:100%;display:block}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:7px 9px;border-bottom:1px solid #29424d;white-space:nowrap}
+th{color:#a6c4ce;font-weight:400}
+.scroll{overflow:auto}
+small{display:block;color:#b1c4cc;margin:20px 0}
+@media(max-width:600px){body{padding:14px}section{padding:10px}button,select{padding:7px}td,th{padding:6px}output{font-size:16px}}
+</style>
+<nav><b>8051 / P0 · 9 → 0</b><a href="index.html">返回主实验 ↗</a></nav>
+<h1>同一轮倒计时，两种段码写法</h1>
+<p>左边逐条输出，右边用下标查表。选一处错误，再从十拍记录中找出第一处差异。</p>
+<div class="bar"><select id="mode" aria-label="查表方式"><option value="ok">从 9 排到 0</option><option value="reverse">误用升序表</option><option value="offset">下标提前一位</option><option value="short">循环少一拍</option></select><button id="advance">下一拍</button><button id="fault">首个差异</button><button id="start">从头开始</button></div>
+<section><div style="display:flex;justify-content:space-around;text-align:center"><div>逐条写 P0<div id="left"></div></div><div>数组查表<div id="right"></div></div></div>
+<output id="note" aria-live="polite"></output></section>
+<div class="scroll"><table><thead><tr><th>时刻</th><th>逐条输出</th><th>数组下标</th><th>查表输出</th><th>比较</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small>共阴极，P0.0 对应 a 段。每次点击模拟一次延时结束。下标提前一位示例按 10 回绕，未访问越界内存。</small>
+<script src="segment.js"></script>
+<script src="countmap.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let t=0;
+function show(digit){
+ const coords=[[14,3,46,8],[60,12,8,41],[60,61,8,41],[14,103,46,8],[6,61,8,41],[6,12,8,41],[14,53,46,8]];
+ return '<svg style="height:140px" viewBox="0 0 74 116" role="img" aria-label="显示 '+digit+'">'+coords.map(([x,y,w,h],i)=>'<rect rx="3" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+(Segment.digits[digit]>>i&1?'#7aecd1':'#18303c')+'"/>').join('')+'</svg>';
+}
+function draw(){
+ const mode=$('mode').value,r=frame(t,mode);
+ $('left').innerHTML=show(r.target);$('right').innerHTML=show(r.actual);
+ $('note').textContent='第 '+(t+1)+' 拍　P0 = '+Segment.hex(Segment.digits[r.actual])+'　'+(r.actual===r.target?'一致':'目标为 '+r.target+'，实际为 '+r.actual);
+ $('fault').disabled=mode==='ok';
+ $('rows').innerHTML=Array.from({length:10},(_,j)=>{
+   const k=t-t%10+j,a=frame(k,mode);
+   return '<tr class="'+(k===t?'mint':'')+'"><td>'+(k===t?'▶ ':'')+(k+1)+'</td><td>'+Segment.hex(Segment.digits[a.target])+'</td><td>'+a.index+'</td><td>'+Segment.hex(Segment.digits[a.actual])+'</td><td>'+(a.actual===a.target?'✓':'差异')+'</td></tr>';
+ }).join('');
+}
+$('mode').onchange=$('start').onclick=()=>{t=0;draw()};
+$('advance').onclick=()=>{t++;draw()};
+$('fault').onclick=()=>{t=firstMismatch($('mode').value);draw()};
+draw();
+</script>
+</html>
